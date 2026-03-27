@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feedback de Entrevista - Humand</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,system-ui,'Segoe UI',sans-serif;background:#f5f3ef;min-height:100vh;display:flex;justify-content:center;padding:40px 16px}
+.container{max-width:680px;width:100%;background:#fff;border-radius:16px;padding:40px 36px;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+h1{font-size:28px;font-weight:700;margin-bottom:4px}
+h1 span{color:#7F77DD}
+.sub{color:#888;font-size:14px;margin-bottom:32px}
+label{display:block;font-size:12px;font-weight:600;color:#555;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+input,textarea,select{width:100%;padding:10px 14px;border:1px solid #ddd;border-radius:8px;font-size:14px;font-family:inherit;background:#fff;transition:border .2s}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#7F77DD}
+textarea{min-height:140px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.field{margin-bottom:16px}
+.btn{width:100%;padding:14px;border-radius:10px;border:none;background:#7F77DD;color:#fff;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s}
+.btn:hover{background:#6B63C9}
+.btn:disabled{background:#ccc;cursor:default}
+.steps{display:flex;gap:6px;margin-bottom:24px}
+.step{flex:1;padding:8px;border-radius:8px;text-align:center;font-size:12px;font-weight:500}
+.step.pending{background:#f5f5f5;color:#999}
+.step.active{background:#EEEDFE;color:#3C3489}
+.step.done{background:#E1F5EE;color:#085041}
+.status{font-size:13px;font-weight:500;margin-top:12px;text-align:center}
+.result{margin-top:24px;padding:24px;background:#fafafa;border:1px solid #e0e0e0;border-radius:12px;white-space:pre-wrap;font-size:14px;line-height:1.7;display:none}
+.result-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.result-header h2{font-size:18px;font-weight:600}
+.copy-btn{padding:6px 14px;border-radius:6px;border:1px solid #ddd;background:#fff;font-size:12px;cursor:pointer}
+.copy-btn:hover{background:#f0f0f0}
+.note{font-size:12px;color:#999;text-align:center;margin-top:12px}
+.notion-link{font-size:13px;font-weight:500;color:#1D9E75;text-align:center;margin-top:8px;display:none}
+.notion-link a{color:#7F77DD}
+.toggle-prompt{background:none;border:none;color:#999;font-size:12px;cursor:pointer;text-decoration:underline;display:block;margin:8px auto 0}
+.prompt-box{margin-top:12px;padding:16px;background:#f5f5f5;border-radius:8px;font-size:11px;line-height:1.5;overflow:auto;max-height:300px;white-space:pre-wrap;font-family:monospace;display:none}
+hr{border:none;border-top:1px solid #eee;margin:24px 0}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Hum<span>and</span></h1>
+  <p class="sub">Generador de feedback de entrevista v3</p>
+  <div class="steps" id="steps">
+    <div class="step pending" id="s1">1. Datos</div>
+    <div class="step pending" id="s2">2. Kickoff</div>
+    <div class="step pending" id="s3">3. Template</div>
+    <div class="step pending" id="s4">4. Feedback</div>
+    <div class="step pending" id="s5">5. Notion</div>
+  </div>
+  <div class="row">
+    <div><label>Nombre del candidato *</label><input id="candidato" placeholder="Ej: Luc\u00eda Vera"></div>
+    <div><label>Rol *</label><input id="rol" placeholder="Ej: SAM"></div>
+  </div>
+  <div class="row">
+    <div><label>\u00c1rea</label><input id="area" placeholder="CX" value="CX"></div>
+    <div><label>Idioma del feedback</label><select id="lang"><option value="es">Espa\u00f1ol</option><option value="en">English</option></select></div>
+  </div>
+  <div class="field"><label>Transcript de la entrevista (opcional)</label><textarea id="transcript" placeholder="Peg\u00e1 el transcript de Gemini, Otter, Granola, etc."></textarea></div>
+  <button class="btn" id="btn" onclick="generate()">Generar feedback</button>
+  <p class="note">Busca en Notion: kickoff del rol + template del candidato + LinkedIn</p>
+  <p class="status" id="status" style="display:none"></p>
+  <p class="notion-link" id="notionLink"></p>
+  <div class="result" id="resultBox">
+    <div class="result-header"><h2>Feedback generado</h2><button class="copy-btn" onclick="copyFb()">Copiar</button></div>
+    <div id="fbContent"></div>
+  </div>
+  <button class="toggle-prompt" onclick="toggleP()">Ver prompt del sistema</button>
+  <pre class="prompt-box" id="pBox"></pre>
+</div>
+<script>
+var NOTION_MCP={type:"url",url:"https://mcp.notion.com/mcp",name:"notion"};
+
+var PROMPT="Sos el analizador de entrevistas de Humand. Tu trabajo es generar un feedback estructurado y accionable.\n\n"
++"## CONTEXTO HUMAND\nSaaS B2B de HR. 1.6M usuarios, 1500+ clientes, 50+ paises, 450+ personas.\n"
++"3 pilares CX: Analisis, Care (relacion), Comercial.\n"
++"ADN Humander: Smart y Sweet. Startup-ready, hands-on, resiliente, teamplayer, comunicacion directa.\n\n"
++"## TECHNICAL FIT:\n- Gestion de cartera y ciclo de cliente\n- Analisis y orientacion a datos\n"
++"- Mentalidad consultiva y care\n- Orientacion comercial + Pushy\n- Tech skills y herramientas\n\n"
++"## CULTURAL FIT:\n- Comunicacion (claridad, energia, sintesis)\n- Resiliencia / Frustracion\n"
++"- Stakeholder management\n- IA y optimizacion\n- Feedback (apertura, mirada critica)\n"
++"- Motivacion (intrinseca vs extrinseca, fit startup)\n\n"
++"## FORMATO:\n\n### HR Interview\n\n"
++"**Resumen de fit y experiencia:** Storytelling 4-6 lineas. LinkedIn si esta. Squad sugerido.\n\n"
++"**Technical fit:**\n*Fortalezas:* numerar con ejemplos.\n*Oportunidades de mejora:* numerar gaps.\n\n"
++"**Cultural fit:**\n*Fortalezas:* numerar con ejemplos.\n*Oportunidades de mejora:* numerar gaps.\n\n"
++"**Datos:** salario, disponibilidad, ingles, otros procesos. 1-2 lineas.\n\n"
++"**Recomendacion:** una linea directa + squad sugerido.\n\n"
++"## REGLAS\n- Evidencia SIEMPRE. Si no hay, 'no se evaluo'.\n"
++"- No inventes. Se directo. Escribi en espanol rioplatense (o ingles si se pide).\n"
++"- No digas 'en el transcript se ve'. Integra evidencia naturalmente.";
+
+document.getElementById("pBox").textContent=PROMPT;
+
+function setStep(n,state){document.getElementById("s"+n).className="step "+state}
+function setStatus(msg,color){var el=document.getElementById("status");el.style.display="block";el.style.color=color;el.textContent=msg}
+
+function callAPI(system,userMsg,useMcp){
+  var body={model:"claude-sonnet-4-20250514",max_tokens:4000,system:system,messages:[{role:"user",content:userMsg}]};
+  if(useMcp)body.mcp_servers=[NOTION_MCP];
+  return fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    var parts=[];
+    var c=d.content||[];
+    for(var i=0;i<c.length;i++){
+      if(c[i].type==="text")parts.push(c[i].text);
+      if(c[i].type==="mcp_tool_result"&&c[i].content&&c[i].content[0])parts.push(c[i].content[0].text||"");
+    }
+    return parts.join("\n");
+  });
+}
+
+function generate(){
+  var candidato=document.getElementById("candidato").value.trim();
+  var rol=document.getElementById("rol").value.trim();
+  var area=document.getElementById("area").value.trim()||"CX";
+  var transcript=document.getElementById("transcript").value.trim();
+  var lang=document.getElementById("lang").value;
+  if(!candidato||!rol){setStatus("Completa candidato y rol","#E24B4A");return}
+  var btn=document.getElementById("btn");
+  btn.disabled=true;btn.textContent="Procesando...";
+  document.getElementById("resultBox").style.display="none";
+  document.getElementById("notionLink").style.display="none";
+  setStep(1,"done");
+  setStep(2,"active");
+  setStatus("Buscando kickoff / job description en Notion...","#7F77DD");
+  callAPI("Busca en Notion el kickoff, job description o ICP del rol indicado. Devolve toda la info relevante.","Busca el kickoff o job description para "+rol+" en "+area+" en Humand.",true)
+  .then(function(kickoff){
+    setStep(2,"done");setStep(3,"active");
+    setStatus("Buscando template de "+candidato+" en Notion...","#7F77DD");
+    return callAPI("Busca en Notion la pagina de entrevista del candidato. Devolve TODO: datos, LinkedIn, percepciones, cierre, evaluacion. No resumas.","Busca la pagina de entrevista de "+candidato+" en Notion.",true)
+    .then(function(tmpl){return{kickoff:kickoff,tmpl:tmpl}});
+  })
+  .then(function(data){
+    setStep(3,"done");setStep(4,"active");
+    setStatus("Generando feedback...","#7F77DD");
+    var langNote=lang==="en"?"\n\nIMPORTANT: Write the entire feedback in English.":"";
+    var msg="## KICKOFF\n"+(data.kickoff||"No encontrado.")+"\n\n## TEMPLATE\n"+(data.tmpl||"No encontrado.")+"\n\n## TRANSCRIPT\n"+(transcript||"No disponible.")+"\n\nGenera el feedback para "+candidato+" para "+rol+" ("+area+")."+langNote;
+    return callAPI(PROMPT,msg,false).then(function(fb){return{fb:fb}});
+  })
+  .then(function(data){
+    setStep(4,"done");
+    document.getElementById("fbContent").textContent=data.fb;
+    document.getElementById("resultBox").style.display="block";
+    setStep(5,"active");
+    setStatus("Guardando feedback en Notion...","#7F77DD");
+    return callAPI("Busca la pagina de entrevista de "+candidato+" en Notion y crea una sub-pagina dentro. Titulo: Feedback IA - "+candidato+" ("+rol+"). Icono: memo. Devolve la URL.","Crea sub-pagina en la entrevista de "+candidato+" con este contenido:\n\n"+data.fb,true);
+  })
+  .then(function(saved){
+    setStep(5,"done");
+    var notionPattern=new RegExp("https://www.notion.so/[a-f0-9]+");
+    var match=saved.match(notionPattern);
+    if(match){
+      var linkEl=document.getElementById("notionLink");
+      linkEl.innerHTML="Guardado en Notion: <a href='"+match[0]+"' target='_blank'>Ver feedback</a>";
+      linkEl.style.display="block";
+    }
+    setStatus("Feedback generado y guardado en Notion","#1D9E75");
+  })
+  .catch(function(e){setStatus("Error: "+(e.message||"Intenta de nuevo"),"#E24B4A")})
+  .finally(function(){btn.disabled=false;btn.textContent="Generar feedback"});
+}
+
+function copyFb(){
+  var text=document.getElementById("fbContent").textContent;
+  navigator.clipboard.writeText(text).then(function(){
+    var b=document.querySelector(".copy-btn");b.textContent="Copiado";
+    setTimeout(function(){b.textContent="Copiar"},2000);
+  });
+}
+
+function toggleP(){
+  var box=document.getElementById("pBox");
+  var b=document.querySelector(".toggle-prompt");
+  if(box.style.display==="none"){box.style.display="block";b.textContent="Ocultar prompt"}
+  else{box.style.display="none";b.textContent="Ver prompt del sistema"}
+}
+</script>
+</body>
+</html>
