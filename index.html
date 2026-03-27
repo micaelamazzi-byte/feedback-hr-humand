@@ -37,43 +37,63 @@ textarea{min-height:140px;resize:vertical}
 .toggle-prompt{background:none;border:none;color:#999;font-size:12px;cursor:pointer;text-decoration:underline;display:block;margin:8px auto 0}
 .prompt-box{margin-top:12px;padding:16px;background:#f5f5f5;border-radius:8px;font-size:11px;line-height:1.5;overflow:auto;max-height:300px;white-space:pre-wrap;font-family:monospace;display:none}
 hr{border:none;border-top:1px solid #eee;margin:24px 0}
+.key-box{padding:16px;background:#faf9f6;border:1px solid #e8e5de;border-radius:10px;margin-bottom:24px}
+.key-box.connected{background:#f0faf5;border-color:#1D9E75}
+.key-label{font-size:13px;font-weight:500;margin-bottom:8px}
+.key-row{display:flex;gap:8px}
+.key-row input{flex:1}
+.key-btn{padding:10px 20px;border-radius:8px;border:none;background:#7F77DD;color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.key-btn:hover{background:#6B63C9}
 </style>
 </head>
 <body>
 <div class="container">
   <h1>Hum<span>and</span></h1>
   <p class="sub">Generador de feedback de entrevista v3</p>
-  <div class="steps" id="steps">
-    <div class="step pending" id="s1">1. Datos</div>
-    <div class="step pending" id="s2">2. Kickoff</div>
-    <div class="step pending" id="s3">3. Template</div>
-    <div class="step pending" id="s4">4. Feedback</div>
-    <div class="step pending" id="s5">5. Notion</div>
+
+  <div class="key-box" id="keyBox">
+    <p class="key-label" id="keyLabel">Conectar con Anthropic</p>
+    <p style="font-size:12px;color:#888;margin-bottom:8px" id="keyDesc">Pega tu API key de Anthropic. Se guarda solo en tu navegador.</p>
+    <div class="key-row">
+      <input id="apiKey" type="password" placeholder="sk-ant-...">
+      <button class="key-btn" onclick="saveKey()">Conectar</button>
+    </div>
   </div>
+
+  <div class="steps">
+    <div class="step pending" id="s1">1. Datos</div>
+    <div class="step pending" id="s2">2. Buscar</div>
+    <div class="step pending" id="s3">3. Feedback</div>
+  </div>
+
   <div class="row">
-    <div><label>Nombre del candidato *</label><input id="candidato" placeholder="Ej: Luc\u00eda Vera"></div>
+    <div><label>Nombre del candidato *</label><input id="candidato" placeholder="Ej: Vera Lucia"></div>
     <div><label>Rol *</label><input id="rol" placeholder="Ej: SAM"></div>
   </div>
   <div class="row">
-    <div><label>\u00c1rea</label><input id="area" placeholder="CX" value="CX"></div>
-    <div><label>Idioma del feedback</label><select id="lang"><option value="es">Espa\u00f1ol</option><option value="en">English</option></select></div>
+    <div><label>Area</label><input id="area" placeholder="CX" value="CX"></div>
+    <div><label>Idioma del feedback</label><select id="lang"><option value="es">Espanol</option><option value="en">English</option></select></div>
   </div>
-  <div class="field"><label>Transcript de la entrevista (opcional)</label><textarea id="transcript" placeholder="Peg\u00e1 el transcript de Gemini, Otter, Granola, etc."></textarea></div>
+
+  <div class="field"><label>Percepciones del recruiter</label><textarea id="notas" placeholder="Tus notas y percepciones de la entrevista. Lo que anotaste en el template de Notion."></textarea></div>
+
+  <div class="field"><label>Transcript de la entrevista (opcional)</label><textarea id="transcript" placeholder="Pega el transcript de Gemini, Otter, Granola, etc."></textarea></div>
+
   <button class="btn" id="btn" onclick="generate()">Generar feedback</button>
-  <p class="note">Busca en Notion: kickoff del rol + template del candidato + LinkedIn</p>
+  <p class="note">Genera feedback basado en tus percepciones + transcript</p>
   <p class="status" id="status" style="display:none"></p>
-  <p class="notion-link" id="notionLink"></p>
+
   <div class="result" id="resultBox">
     <div class="result-header"><h2>Feedback generado</h2><button class="copy-btn" onclick="copyFb()">Copiar</button></div>
     <div id="fbContent"></div>
   </div>
+
   <button class="toggle-prompt" onclick="toggleP()">Ver prompt del sistema</button>
   <pre class="prompt-box" id="pBox"></pre>
 </div>
-<script>
-var NOTION_MCP={type:"url",url:"https://mcp.notion.com/mcp",name:"notion"};
 
-var PROMPT="Sos el analizador de entrevistas de Humand. Tu trabajo es generar un feedback estructurado y accionable.\n\n"
+<script>
+var PROMPT="Sos el analizador de entrevistas de Humand. Genera un feedback estructurado y accionable.\n\n"
 +"## CONTEXTO HUMAND\nSaaS B2B de HR. 1.6M usuarios, 1500+ clientes, 50+ paises, 450+ personas.\n"
 +"3 pilares CX: Analisis, Care (relacion), Comercial.\n"
 +"ADN Humander: Smart y Sweet. Startup-ready, hands-on, resiliente, teamplayer, comunicacion directa.\n\n"
@@ -83,8 +103,8 @@ var PROMPT="Sos el analizador de entrevistas de Humand. Tu trabajo es generar un
 +"- Stakeholder management\n- IA y optimizacion\n- Feedback (apertura, mirada critica)\n"
 +"- Motivacion (intrinseca vs extrinseca, fit startup)\n\n"
 +"## FORMATO:\n\n### HR Interview\n\n"
-+"**Resumen de fit y experiencia:** Storytelling 4-6 lineas. LinkedIn si esta. Squad sugerido.\n\n"
-+"**Technical fit:**\n*Fortalezas:* numerar con ejemplos.\n*Oportunidades de mejora:* numerar gaps.\n\n"
++"**Resumen de fit y experiencia:**\nStorytelling 4-6 lineas: fit o no con el rol, consistencia recorrido, experiencia SaaS/tech, tamano cartera, formacion. Cerrar con squad sugerido.\n\n"
++"**Technical fit:**\n*Fortalezas:* numerar con ejemplos concretos.\n*Oportunidades de mejora:* numerar gaps con contexto.\n\n"
 +"**Cultural fit:**\n*Fortalezas:* numerar con ejemplos.\n*Oportunidades de mejora:* numerar gaps.\n\n"
 +"**Datos:** salario, disponibilidad, ingles, otros procesos. 1-2 lineas.\n\n"
 +"**Recomendacion:** una linea directa + squad sugerido.\n\n"
@@ -94,20 +114,46 @@ var PROMPT="Sos el analizador de entrevistas de Humand. Tu trabajo es generar un
 
 document.getElementById("pBox").textContent=PROMPT;
 
+function saveKey(){
+  var key=document.getElementById("apiKey").value.trim();
+  if(!key){alert("Pega tu API key");return}
+  localStorage.setItem("anthropic_key",key);
+  showConnected();
+}
+
+function showConnected(){
+  var box=document.getElementById("keyBox");
+  box.className="key-box connected";
+  document.getElementById("keyLabel").textContent="Conectado con Anthropic";
+  document.getElementById("keyDesc").textContent="API key guardada en tu navegador.";
+  document.getElementById("apiKey").style.display="none";
+  document.querySelector(".key-btn").textContent="Cambiar key";
+  document.querySelector(".key-btn").onclick=function(){
+    localStorage.removeItem("anthropic_key");
+    location.reload();
+  };
+}
+
+if(localStorage.getItem("anthropic_key"))showConnected();
+
 function setStep(n,state){document.getElementById("s"+n).className="step "+state}
 function setStatus(msg,color){var el=document.getElementById("status");el.style.display="block";el.style.color=color;el.textContent=msg}
 
-function callAPI(system,userMsg,useMcp){
-  var body={model:"claude-sonnet-4-20250514",max_tokens:4000,system:system,messages:[{role:"user",content:userMsg}]};
-  if(useMcp)body.mcp_servers=[NOTION_MCP];
-  return fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+function callAPI(system,userMsg){
+  var key=localStorage.getItem("anthropic_key");
+  if(!key){setStatus("Conecta tu API key primero","#E24B4A");return Promise.reject(new Error("No API key"))}
+  return fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+    body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:4000,system:system,messages:[{role:"user",content:userMsg}]})
+  })
   .then(function(r){return r.json()})
   .then(function(d){
+    if(d.error){throw new Error(d.error.message||"API error")}
     var parts=[];
     var c=d.content||[];
     for(var i=0;i<c.length;i++){
       if(c[i].type==="text")parts.push(c[i].text);
-      if(c[i].type==="mcp_tool_result"&&c[i].content&&c[i].content[0])parts.push(c[i].content[0].text||"");
     }
     return parts.join("\n");
   });
@@ -117,51 +163,40 @@ function generate(){
   var candidato=document.getElementById("candidato").value.trim();
   var rol=document.getElementById("rol").value.trim();
   var area=document.getElementById("area").value.trim()||"CX";
+  var notas=document.getElementById("notas").value.trim();
   var transcript=document.getElementById("transcript").value.trim();
   var lang=document.getElementById("lang").value;
+
   if(!candidato||!rol){setStatus("Completa candidato y rol","#E24B4A");return}
+  if(!notas&&!transcript){setStatus("Agrega percepciones o transcript","#E24B4A");return}
+
   var btn=document.getElementById("btn");
   btn.disabled=true;btn.textContent="Procesando...";
   document.getElementById("resultBox").style.display="none";
-  document.getElementById("notionLink").style.display="none";
   setStep(1,"done");
   setStep(2,"active");
-  setStatus("Buscando kickoff / job description en Notion...","#7F77DD");
-  callAPI("Busca en Notion el kickoff, job description o ICP del rol indicado. Devolve toda la info relevante.","Busca el kickoff o job description para "+rol+" en "+area+" en Humand.",true)
-  .then(function(kickoff){
-    setStep(2,"done");setStep(3,"active");
-    setStatus("Buscando template de "+candidato+" en Notion...","#7F77DD");
-    return callAPI("Busca en Notion la pagina de entrevista del candidato. Devolve TODO: datos, LinkedIn, percepciones, cierre, evaluacion. No resumas.","Busca la pagina de entrevista de "+candidato+" en Notion.",true)
-    .then(function(tmpl){return{kickoff:kickoff,tmpl:tmpl}});
-  })
-  .then(function(data){
-    setStep(3,"done");setStep(4,"active");
-    setStatus("Generando feedback...","#7F77DD");
-    var langNote=lang==="en"?"\n\nIMPORTANT: Write the entire feedback in English.":"";
-    var msg="## KICKOFF\n"+(data.kickoff||"No encontrado.")+"\n\n## TEMPLATE\n"+(data.tmpl||"No encontrado.")+"\n\n## TRANSCRIPT\n"+(transcript||"No disponible.")+"\n\nGenera el feedback para "+candidato+" para "+rol+" ("+area+")."+langNote;
-    return callAPI(PROMPT,msg,false).then(function(fb){return{fb:fb}});
-  })
-  .then(function(data){
-    setStep(4,"done");
-    document.getElementById("fbContent").textContent=data.fb;
+  setStatus("Generando feedback...","#7F77DD");
+
+  var langNote=lang==="en"?"\n\nIMPORTANT: Write the entire feedback in English.":"";
+  var msg="## CANDIDATO: "+candidato+"\n## ROL: "+rol+" ("+area+")\n\n"
+    +"## PERCEPCIONES DEL RECRUITER\n"+(notas||"No disponible.")+"\n\n"
+    +"## TRANSCRIPT\n"+(transcript||"No disponible.")+"\n\n"
+    +"Genera el feedback para "+candidato+" para el rol de "+rol+" ("+area+")."+langNote;
+
+  callAPI(PROMPT,msg)
+  .then(function(fb){
+    setStep(2,"done");
+    setStep(3,"done");
+    document.getElementById("fbContent").textContent=fb;
     document.getElementById("resultBox").style.display="block";
-    setStep(5,"active");
-    setStatus("Guardando feedback en Notion...","#7F77DD");
-    return callAPI("Busca la pagina de entrevista de "+candidato+" en Notion y crea una sub-pagina dentro. Titulo: Feedback IA - "+candidato+" ("+rol+"). Icono: memo. Devolve la URL.","Crea sub-pagina en la entrevista de "+candidato+" con este contenido:\n\n"+data.fb,true);
+    setStatus("Feedback generado. Copia y pega en Notion como sub-pagina del candidato.","#1D9E75");
   })
-  .then(function(saved){
-    setStep(5,"done");
-    var notionPattern=new RegExp("https://www.notion.so/[a-f0-9]+");
-    var match=saved.match(notionPattern);
-    if(match){
-      var linkEl=document.getElementById("notionLink");
-      linkEl.innerHTML="Guardado en Notion: <a href='"+match[0]+"' target='_blank'>Ver feedback</a>";
-      linkEl.style.display="block";
-    }
-    setStatus("Feedback generado y guardado en Notion","#1D9E75");
+  .catch(function(e){
+    setStatus("Error: "+(e.message||"Intenta de nuevo"),"#E24B4A");
   })
-  .catch(function(e){setStatus("Error: "+(e.message||"Intenta de nuevo"),"#E24B4A")})
-  .finally(function(){btn.disabled=false;btn.textContent="Generar feedback"});
+  .finally(function(){
+    btn.disabled=false;btn.textContent="Generar feedback";
+  });
 }
 
 function copyFb(){
